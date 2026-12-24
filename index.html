@@ -1,9 +1,76 @@
 <!DOCTYPE html>
 <html lang="en">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Live location</title>
-<meta http-equiv="refresh" content="0;url=https://script.google.com/macros/s/AKfycbxROBToZdqWtVnktTIk-Jb_IldhQySyIoE7RrYTgRYoSz3npA6_e0oqkQMdKDUN5Oyg7g/exec">
-<p><a href="https://script.google.com/macros/s/AKfycbxROBToZdqWtVnktTIk-Jb_IldhQySyIoE7RrYTgRYoSz3npA6_e0oqkQMdKDUN5Oyg7g/exec">Open the live map</a></p>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<style>
+*{box-sizing:border-box}
+body{margin:0;height:100vh;height:100dvh;display:flex;flex-direction:column;font:16px/1.45 system-ui,sans-serif;color:#17211d;background:#fff}
+#map{flex:1;min-height:0;z-index:0}
+footer{padding:14px 18px;display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+h1{font-size:22px;line-height:1.2;margin:0}p{margin:0}
+#text{flex:1 1 200px}
+button,a.btn{font:inherit;min-height:46px;border-radius:10px;border:1px solid #9aa8a1;background:#fff;color:inherit;padding:0 14px;cursor:pointer;display:flex;align-items:center;text-decoration:none}
+:focus-visible{outline:3px solid #1668d9;outline-offset:2px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div id="map"></div>
+<footer>
+  <div id="text"><h1>Live location</h1><p id="status" role="status">Connecting…</p></div>
+  <button id="follow" hidden>Go to latest position</button>
+  <a class="btn" id="gmaps" target="_blank" rel="noopener noreferrer" hidden>Open in Google Maps</a>
+</footer>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script>
+{
+const LIVE = 'https://script.google.com/macros/s/AKfycbxROBToZdqWtVnktTIk-Jb_IldhQySyIoE7RrYTgRYoSz3npA6_e0oqkQMdKDUN5Oyg7g/exec?live=1';
+const $ = id => document.getElementById(id);
+const map = L.map('map').setView([20, 0], 2);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap contributors' }).addTo(map);
+const halo = L.circle([0, 0], { radius: 1, color: '#1668d9', weight: 1, fillOpacity: .12 });
+const dot = L.circleMarker([0, 0], { radius: 9, color: '#fff', weight: 3, fillColor: '#1668d9', fillOpacity: 1 });
+let at = null, note = 'Connecting…', following = true, busy = false;
+
+function status() {
+  const s = at && Math.max(0, Math.round((Date.now() - at[0]) / 1000));
+  const ago = s < 60 ? 'just now' : s < 3600 ? Math.floor(s / 60) + ' min ago' : s < 172800 ? Math.floor(s / 3600) + ' h ago' : Math.floor(s / 86400) + ' days ago';
+  $('status').textContent = [at && 'Last update ' + ago, note].filter(Boolean).join('. ');
+}
+
+function centre() { if (at) map.setView([at[1], at[2]], Math.max(map.getZoom(), 16)); }
+
+async function load() {
+  if (busy || document.hidden) return;
+  busy = true;
+  try {
+    // No cookies are sent, so the visitor's own Google accounts cannot interfere.
+    const res = await fetch(LIVE, { credentials: 'omit', cache: 'no-store' });
+    if (!res.ok) throw new Error(res.status);
+    const d = await res.json();
+    at = d.points[0] || null;
+    note = !d.on ? 'Live location is switched off right now.' : at ? '' : 'Waiting for the first location.';
+    if (at) {
+      halo.setLatLng([at[1], at[2]]).setRadius(+at[3] || 0).addTo(map);
+      dot.setLatLng([at[1], at[2]]).addTo(map);
+      $('gmaps').href = 'https://www.google.com/maps/search/?api=1&query=' + at[1] + ',' + at[2];
+      if (following) centre();
+    } else { halo.remove(); dot.remove(); }
+    $('gmaps').hidden = $('follow').hidden = !at;
+  } catch (e) { note = 'Could not load, retrying…'; }
+  busy = false;
+  status();
+}
+
+$('follow').onclick = () => { following = true; centre(); };
+map.on('dragstart', () => following = false);
+document.addEventListener('visibilitychange', load);
+load(); setInterval(load, 30000); setInterval(status, 5000);
+}
+</script>
+</body>
 </html>
